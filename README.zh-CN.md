@@ -44,7 +44,7 @@
 - **🏢 厂商份额 & 钱花在哪** — 周厂商份额环形图、30 天任务花费占比。
 - **🗂️ 分类用量榜** — 编程 / 自然语言 / 长上下文 / 图像 / 工具调用 / 视频生成。
 - **🐎 本周黑马 & 新上架** — 周涨幅黑马（带走势线）、近 14 天新模型。
-- **🧰 工具箱** — 模型对比（`?vs=` 可分享）、白嫖榜（免费变体）、国产对决、**每日降价榜**（CI 快照当历史库）、月成本计算器。
+- **🧰 工具箱** — 模型对比（`?vs=` 可分享）、白嫖榜（免费变体）、国产对决、**降价榜**（每日记录官方标价，git 当历史库）、月成本计算器。
 - **🔍 模型详情** — 点击任意榜单里的模型弹出全维度数据卡，一键送入对比。
 - **🖨 水墨拓印** — 一键把「今日五强」或单个模型拓印成水墨分享卡（PNG 下载）。
 - **🎨 水墨深色 UI** — 毛笔字标题、朱砂印章、层叠远山；图表厂商色对齐**官方品牌色**（Claude 橘、GLM 蓝、OpenAI 绿…）。
@@ -59,14 +59,14 @@ flowchart LR
     B --> C[ECharts 渲染]
     C --> D[水墨深色 UI]
     D -->|frameElement 自适应| E[Streamlit iframe 高度同步]
-    F[每日 CI] -->|成本快照| G[(git: data/snapshots)]
-    G -->|diff 最近两份| H[降价榜]
+    F[每日 CI] -->|标价快照| G[(git: data/snapshots)]
+    G -->|提取标价变动| H[降价榜]
 ```
 
 1. 浏览器并发抓取 12 个 OpenRouter 公开接口（3 路并发池，空数据与网络错误自动重试）。
 2. 响应归一化（兼容 `{data:{data:[…]}}` 等包装）；带日期的模型 slug 归一为 base slug，用于对齐基准分、成本与名称。
 3. ECharts 渲染 7 张图表 + 2 组卡片 + 1 张表格；同一厂商在所有图表中保持官方品牌色。
-4. 每日 CI 把 `costPerRequest` 快照提交进 `data/snapshots/`——降价榜 diff 最近两份，纯静态站零后端就有了历史。
+4. 每日 CI 把官方标价（及 `costPerRequest`）快照提交进 `data/snapshots/`，并生成 `data/price-changes.json`——降价榜列出近 30 天真实的标价变动，纯静态站零后端就有了历史。
 5. `app.py` 将页面作为全宽 Streamlit 组件内嵌；页面自行把 iframe 撑到真实内容高度。
 
 📖 使用指南
@@ -94,8 +94,9 @@ ai-model-rankings/
 ├── js/app.js               # 数据层 + 图表 + 卡片（暴露 window.MB）
 ├── js/tools.js             # 工具箱：对比 / 白嫖 / 对决 / 降价 / 算账
 ├── js/card.js              # 模型详情弹层 + 水墨拓印卡
-├── scripts/snapshot.py     # 每日成本快照（CI 定时）
-├── data/snapshots/         # git 当历史库：降价榜的数据源
+├── scripts/snapshot.py     # 每日标价与成本快照（CI 定时）
+├── data/snapshots/         # git 当历史库：每日标价与成本
+├── data/price-changes.json # 由快照提取的标价变动（降价榜数据源）
 ├── vendor/echarts.min.js   # 内置 ECharts 5.6.0（不走 CDN，离线可跑）
 ├── logo.svg                # README 头部 logo
 ├── avatar.png              # 640×640 仓库头像（Settings 手动上传）

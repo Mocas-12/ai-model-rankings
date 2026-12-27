@@ -6,7 +6,7 @@ on:
   pull_request:
   schedule:
     - cron: '0 3 * * 1'   # 每周一 03:00 UTC：线上接口 shape 冒烟
-    - cron: '0 5 * * *'   # 每日 05:00 UTC：成本快照（降价榜数据源）
+    - cron: '0 5 * * *'   # 每日 05:00 UTC：标价与成本快照（降价榜数据源）
 
 # 默认最小权限；snapshot job 单独声明 contents: write 覆盖
 permissions:
@@ -29,6 +29,8 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Verify Streamlit inline rewrites
         run: python3 tests/test_inline.py
+      - name: Verify price snapshot logic
+        run: python3 tests/test_snapshot.py
       - run: npm ci
       - run: npm run lint
       - run: npx playwright install --with-deps chromium
@@ -92,6 +94,6 @@ jobs:
       - run: |
           git config user.name "mubang-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/snapshots
+          git add data
           git diff --cached --quiet || git commit -m "data: 每日成本快照 [skip ci]"
           git push

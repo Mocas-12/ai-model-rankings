@@ -143,37 +143,52 @@ function renderCn() {
     '<p class="tool-note">口径：厂商 slug 属于国产集合（deepseek/z-ai/moonshotai/qwen/minimax/bytedance/tencent/baidu/xiaomi/alibaba 等）即计入国产。</p>';
 }
 
-/* ---------------- 降价榜（每日 CI 快照 diff） ---------------- */
-async function loadSnapshots() {
+/* ---------------- 降价榜（官方标价变动，scripts/snapshot.py 每日生成） ---------------- */
+const PRICE_DAYS = 30;
+async function loadPriceChanges() {
+  if (window.__PRICE_CHANGES) return window.__PRICE_CHANGES;   // Streamlit 内嵌版读不到静态文件，由 build.py 内联
   if (priceCache.data && Date.now() - priceCache.t < 600000) return priceCache.data;
-  const idx = await (await fetch('data/snapshots/index.json', { cache: 'no-cache' })).json();
-  const files = (idx.files || []).filter(f => f !== 'index.json').sort().slice(-8);
-  if (files.length < 2) throw new Error('快照不足两份');
-  const prev = await (await fetch('data/snapshots/' + files[files.length - 2], { cache: 'no-cache' })).json();
-  const cur = await (await fetch('data/snapshots/' + files[files.length - 1], { cache: 'no-cache' })).json();
-  if (!prev.cost || !cur.cost) throw new Error('快照缺 cost 字段');
-  priceCache = { t: Date.now(), data: { prev, cur } };
+  const r = await fetch('data/price-changes.json', { cache: 'no-cache' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  priceCache = { t: Date.now(), data: await r.json() };
   return priceCache.data;
+}
+/* 同一模型窗口期内多次调价合并成净变动；涨跌按输入:输出 = 3:1 的混合价判定 */
+function netPriceMoves(changes, cutoff) {
+  const net = {};
+  changes.filter(c => c.date >= cutoff).forEach(c => {
+    net[c.slug] = { slug: c.slug, date: c.date, from: (net[c.slug] || c).from, to: c.to };
+  });
+  const blend = ([input, output]) => (3*input + output)/4;
+  return Object.values(net).map(m => {
+    const a = blend(m.from), b = blend(m.to);
+    return { ...m, pct: a > 0 ? (b - a)/a : (b > 0 ? Infinity : 0) };
+  });
 }
 async function renderPrice() {
   const el = $('#tool-price');
   let d;
-  try { d = await loadSnapshots(); }
-  catch {
-    el.innerHTML = '<div class="ph">快照积累中：每日 CI 自动存一份成本快照，攒够两份后这里会出现降价榜。<br>（Streamlit 内嵌版读不到静态文件，请用静态版查看）</div>';
+  try { d = await loadPriceChanges(); }
+  catch { el.innerHTML = '<div class="ph">标价数据加载失败，请稍后刷新</div>'; return; }
+  if (!d.since) {
+    el.innerHTML = '<div class="ph">标价记录即将开始：每日自动记录一次官方标价，有模型调价后会列在这里</div>';
     return;
   }
-  const rows = Object.entries(d.cur.cost)
-    .filter(([k, v]) => d.prev.cost[k] != null && d.prev.cost[k] > 0 && v > 0)
-    .map(([k, v]) => ({ k, v, prev: d.prev.cost[k], pct: (v - d.prev.cost[k]) / d.prev.cost[k] }));
-  const falls = rows.filter(r => r.pct < -0.001).sort((a, b) => a.pct - b.pct).slice(0, 10);
-  const rises = rows.filter(r => r.pct > 0.001).sort((a, b) => b.pct - a.pct).slice(0, 5);
-  const table = list => `<table class="t-table"><thead><tr><th>模型</th><th>上期</th><th>本期</th><th>变化</th></tr></thead><tbody>` +
-    list.map(r => `<tr data-slug="${esc(r.k)}"><td>${esc(nameOf(r.k))}</td><td>${fmtUsd(r.prev)}</td><td>${fmtUsd(r.v)}</td>` +
-      `<td class="${r.pct < 0 ? 'down' : 'up'}">${r.pct > 0 ? '+' : ''}${(r.pct*100).toFixed(1)}%</td></tr>`).join('') + '</tbody></table>';
-  el.innerHTML = `<div class="duel-share">对比区间 <b>${esc(d.prev.date)}</b> → <b>${esc(d.cur.date)}</b></div>` +
-    (falls.length ? `<h3 class="tool-h">降价 Top 10</h3>${table(falls)}` : '<div class="ph">区间内无降价记录</div>') +
-    (rises.length ? `<h3 class="tool-h">涨价 Top 5</h3>${table(rises)}` : '');
+  const cutoff = new Date(Date.now() - PRICE_DAYS*86400000).toISOString().slice(0, 10);
+  const moves = netPriceMoves(d.changes, cutoff);
+  const falls = moves.filter(r => r.pct < 0).sort((a, b) => a.pct - b.pct).slice(0, 10);
+  const rises = moves.filter(r => r.pct > 0).sort((a, b) => b.pct - a.pct).slice(0, 5);
+  const usd = n => '$' + +n.toFixed(4);
+  const step = (a, b) => a === b ? usd(a) : `${usd(a)} → ${usd(b)}`;
+  const pctTxt = p => !isFinite(p) ? '免费转收费' : (p > 0 ? '+' : '') + (p*100).toFixed(1) + '%';
+  const table = list => `<table class="t-table"><thead><tr><th>模型</th><th>调价日</th><th>输入 /M</th><th>输出 /M</th><th>变化</th></tr></thead><tbody>` +
+    list.map(r => `<tr data-slug="${esc(r.slug)}"><td>${esc(nameOf(r.slug))}</td><td>${esc(r.date.slice(5))}</td>` +
+      `<td>${step(r.from[0], r.to[0])}</td><td>${step(r.from[1], r.to[1])}</td>` +
+      `<td class="${r.pct < 0 ? 'down' : 'up'}">${pctTxt(r.pct)}</td></tr>`).join('') + '</tbody></table>';
+  el.innerHTML = `<div class="duel-share">近 ${PRICE_DAYS} 天官方标价变动 <small>（自 ${esc(d.since)} 起记录）</small></div>` +
+    (falls.length ? `<h3 class="tool-h">降价 Top 10</h3>${table(falls)}` : '<div class="ph">期间没有模型下调标价</div>') +
+    (rises.length ? `<h3 class="tool-h">涨价 Top 5</h3>${table(rises)}` : '') +
+    '<p class="tool-note">口径：OpenRouter 官方标价（美元/百万 Token），每日记录一次；变化按输入:输出 = 3:1 的混合价计算。</p>';
 }
 
 /* ---------------- 算笔账 ---------------- */
