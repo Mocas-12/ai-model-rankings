@@ -98,6 +98,25 @@ test("冒烟：数据管线走通、渲染零异常、分类榜可切换", async
   await page.waitForTimeout(300);
 });
 
+test("能力榜：新版 benchmarks 结构下三项都取到同模型最高分", async ({ page }) => {
+  await intercept(page);
+  // 新 Service Worker 激活会自动刷新一次页面，预置标记跳过，避免断言途中被刷掉
+  await page.addInitScript(() => window.sessionStorage.setItem("mubang-sw-reloaded", "1"));
+  await page.goto("/");
+  await expect(page.locator("#kings .king")).toHaveCount(3);
+  const raw = fx("bench").data.aaData;
+  const top = [
+    raw.indexes.intelligence_index[0].score,
+    raw.codingSignal.models[0].score * 100,   // 源数据是小数制，页面按百分制显示
+    raw.indexes.coding_agent_index[0].score,
+  ];
+  expect(await page.locator("#kings .k-score b").allInnerTexts()).toEqual(top.map(s => s.toFixed(1)));
+  // 编程智能体榜同一模型有多行：弹层/对比器取最高分，不能被后面的低分行覆盖
+  const { permaslug, score } = raw.indexes.coding_agent_index[0];
+  expect(raw.indexes.coding_agent_index.filter(m => m.permaslug === permaslug).length).toBeGreaterThan(1);
+  expect(await page.evaluate(s => window.MB.modelFacts(s).aa.agentic, permaslug)).toBe(score);
+});
+
 test("首页：模型查找支持名称与 slug，未知模型给出提示，能力卡支持键盘", async ({ page }) => {
   await intercept(page);
   await page.goto("/");

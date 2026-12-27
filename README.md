@@ -36,7 +36,7 @@
 ---
 
 - **🏆 Usage Top 12** — real token consumption & request counts of the last 24h across 400+ live models, free variants highlighted.
-- **👑 Capability Summary** — three leading models for intelligence / coding / agentic tasks (Artificial Analysis).
+- **👑 Capability Summary** — three leading models for intelligence / coding / coding agents (Artificial Analysis).
 - **📐 Dimension Champions** — expand the capability section for the full table of development, creative, value-for-money and weekly-riser champions.
 - **💰 Price–Performance scatter** — cost per request vs intelligence index, bubble size = usage.
 - **⚡ Speed scatter** — P50 latency vs throughput, bubble = request volume.
