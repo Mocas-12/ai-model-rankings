@@ -6,10 +6,15 @@
 隐藏 Streamlit 自带界面并内嵌。页面通过 frameElement 自适应同步 iframe
 高度（见 js/app.js 末尾的 fitFrame）。
 """
+import importlib
+
 import streamlit as st
 import streamlit.components.v1 as components
 
-from build import build_html
+import build
+
+# Cloud 部署新代码后只重跑本入口，已导入的模块仍是旧版：每次运行都重新加载改写逻辑
+importlib.reload(build)
 
 st.set_page_config(
     page_title="墨榜 · AI 大模型实时战力谱",
@@ -18,7 +23,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-html = build_html()
+html = build.build_html()
 
 # 隐藏 Streamlit 自带的菜单/页脚/留白，让画卷铺满
 st.markdown(
