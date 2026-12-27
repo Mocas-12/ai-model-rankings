@@ -44,7 +44,7 @@
 - **🏢 Vendor share & task spend** — weekly market share donut, 30-day spend-by-category donut.
 - **🗂️ Category boards** — programming / natural language / long-context / image / tool-call / video boards.
 - **🐎 Dark horses & fresh models** — biggest weekly gainers with sparklines; models onboarded in the last 14 days.
-- **🧰 Toolbox** — head-to-head model compare (`?vs=slugA,slugB`), free-variants board, China-vs-global duel, **daily price-drop board** (git-as-database snapshots), monthly cost calculator.
+- **🧰 Toolbox** — head-to-head model compare (`?vs=slugA,slugB`), free-variants board, China-vs-global duel, **list-price drop board** (official prices, tracked daily with git as the database), monthly cost calculator.
 - **🔍 Model card** — click any model on any board for a full-dimension popup; jump straight into compare.
 - **🖨 Ink stamping** — one-click canvas share cards (Top-5 board or single model) in the site's ink-wash style.
 - **🎨 Ink-wash dark UI** — Ma Shan Zheng calligraphy, seal stamps, layered mountains; every vendor rendered in its **real brand color** (Claude orange, GLM blue, OpenAI green…).
@@ -59,14 +59,14 @@ flowchart LR
     B --> C[ECharts render]
     C --> D[Ink-wash dark UI]
     D -->|postMessage / frameElement| E[Streamlit iframe auto-height]
-    F[Daily CI] -->|costPerRequest snapshot| G[(git: data/snapshots)]
-    G -->|diff last two| H[Price-drop board]
+    F[Daily CI] -->|list-price snapshot| G[(git: data/snapshots)]
+    G -->|extract list-price changes| H[Price-drop board]
 ```
 
 1. The browser fetches 12 public OpenRouter endpoints concurrently (3-way pool, empty-payload & network retries).
 2. Responses are normalized (unwrapping `{data:{data:[…]}}` variants); dated model slugs are reduced to base slugs to join benchmarks, costs and names.
 3. ECharts renders 7 charts + 2 card grids + 1 table; per-vendor brand colors are applied consistently across all charts.
-4. A daily CI job commits a `costPerRequest` snapshot into `data/snapshots/` — the price-drop board diffs the last two, giving a static site a history without a backend.
+4. A daily CI job commits official list prices (plus `costPerRequest`) into `data/snapshots/` and derives `data/price-changes.json` — the price-drop board shows real list-price changes over the last 30 days, giving a static site a history without a backend.
 5. `app.py` embeds the page as a full-width Streamlit component; the page stretches its own iframe to the true content height.
 
 📖 Usage Guide
@@ -94,8 +94,9 @@ ai-model-rankings/
 ├── js/app.js               # data layer + charts + cards (exposes window.MB)
 ├── js/tools.js             # toolbox: compare / free / duel / price-drop / calculator
 ├── js/card.js              # model popup + ink stamp share cards
-├── scripts/snapshot.py     # daily costPerRequest snapshot (CI schedule)
-├── data/snapshots/         # git-as-database: daily cost history for the price board
+├── scripts/snapshot.py     # daily list-price & cost snapshot (CI schedule)
+├── data/snapshots/         # git-as-database: daily list-price & cost history
+├── data/price-changes.json # list-price changes derived from the snapshots (price board)
 ├── vendor/echarts.min.js   # vendored ECharts 5.6.0 (no CDN needed, fully offline)
 ├── logo.svg                # README header logo
 ├── avatar.png              # 640×640 repo avatar (upload manually in Settings)

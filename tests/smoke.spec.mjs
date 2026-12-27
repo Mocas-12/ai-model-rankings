@@ -100,8 +100,6 @@ test("冒烟：数据管线走通、渲染零异常、分类榜可切换", async
 
 test("能力榜：新版 benchmarks 结构下三项都取到同模型最高分", async ({ page }) => {
   await intercept(page);
-  // 新 Service Worker 激活会自动刷新一次页面，预置标记跳过，避免断言途中被刷掉
-  await page.addInitScript(() => window.sessionStorage.setItem("mubang-sw-reloaded", "1"));
   await page.goto("/");
   await expect(page.locator("#kings .king")).toHaveCount(3);
   const raw = fx("bench").data.aaData;
@@ -115,6 +113,66 @@ test("能力榜：新版 benchmarks 结构下三项都取到同模型最高分",
   const { permaslug, score } = raw.indexes.coding_agent_index[0];
   expect(raw.indexes.coding_agent_index.filter(m => m.permaslug === permaslug).length).toBeGreaterThan(1);
   expect(await page.evaluate(s => window.MB.modelFacts(s).aa.agentic, permaslug)).toBe(score);
+});
+
+test("性价比：取智能分中位数以上、每美元智能分最高的模型", async ({ page }) => {
+  await intercept(page);
+  await page.goto("/");
+  await page.locator("#dimensions summary").click();
+  const row = page.locator("#dimtable tr", { hasText: "性价比" });
+  await expect(row).toBeVisible();
+  const base = s => s.split(":")[0].replace(/-(19|20)\d{6}.*$/, "");
+  const { aaData, costPerRequest } = fx("bench").data;
+  const cost = {};
+  for (const [k, v] of Object.entries(costPerRequest)) if (v) cost[base(k)] = Math.min(v, cost[base(k)] ?? Infinity);
+  const list = aaData.indexes.intelligence_index.filter(m => cost[base(m.permaslug)]);   // 源数据已按分数降序
+  const mid = list.length / 2;
+  const median = (list[Math.ceil(mid) - 1].score + list[Math.floor(mid)].score) / 2;
+  const top = list.filter(m => m.score >= median)
+    .sort((a, b) => b.score / cost[base(b.permaslug)] - a.score / cost[base(a.permaslug)])[0];
+  await expect(row).toHaveAttribute("data-slug", top.permaslug);
+  await expect(row).toContainText(`每美元 ${Math.round(top.score / cost[base(top.permaslug)])} 分`);
+});
+
+test("降价榜：只列官方标价的净变动", async ({ page }) => {
+  await intercept(page);
+  const day = n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  let body = { since: null, changes: [] };
+  // 挂在 context 上：Service Worker 接管后由它发出的请求，page.route 拦不到
+  await page.context().route("**/data/price-changes.json", route => route.fulfill({ json: body }));
+  const open = async url => {
+    await page.goto(url);
+    await page.locator('.section-nav a[href="#sec-tools"]').click();
+    await page.locator('#tool-tabs button[data-tool="price"]').click();
+  };
+  await open("/");
+  await expect(page.locator("#tool-price")).toContainText("标价记录即将开始");
+
+  body = { since: day(60), changes: [
+    { date: day(50), slug: "a/too-old", from: [9, 9], to: [1, 1] },
+    { date: day(9), slug: "a/drop", from: [4, 8], to: [3, 8] },
+    { date: day(3), slug: "a/drop", from: [3, 8], to: [2, 4] },      // 两次下调合并：4→2、8→4
+    { date: day(8), slug: "a/undone", from: [2, 2], to: [1, 1] },
+    { date: day(2), slug: "a/undone", from: [1, 1], to: [2, 2] },    // 降了又涨回：净变动为零，不列
+    { date: day(1), slug: "a/rise", from: [0, 0], to: [1, 1] },
+  ] };
+  await open("/?again");
+  const rows = page.locator("#tool-price tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toHaveAttribute("data-slug", "a/drop");
+  await expect(rows.nth(0)).toContainText("$4 → $2");
+  await expect(rows.nth(0)).toContainText("-50.0%");
+  await expect(rows.nth(1)).toContainText("免费转收费");
+});
+
+test("首访：Service Worker 激活后页面不会自动重载", async ({ page }) => {
+  await intercept(page);
+  let loads = 0;
+  page.on("load", () => loads++);
+  await page.goto("/");
+  await page.waitForFunction(() => window.navigator.serviceWorker.controller);   // 激活并接管当前页
+  await page.waitForTimeout(500);
+  expect(loads).toBe(1);
 });
 
 test("首页：模型查找支持名称与 slug，未知模型给出提示，能力卡支持键盘", async ({ page }) => {

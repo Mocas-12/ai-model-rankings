@@ -59,14 +59,14 @@ flowchart LR
     B --> C[ECharts 描画]
     C --> D[水墨風ダーク UI]
     D -->|postMessage / frameElement| E[Streamlit iframe 自動高さ]
-    F[日次 CI] -->|costPerRequest スナップショット| G[(git: data/snapshots)]
-    G -->|直近 2 件を差分| H[価格下落ボード]
+    F[日次 CI] -->|公式価格スナップショット| G[(git: data/snapshots)]
+    G -->|公式価格の変更を抽出| H[価格下落ボード]
 ```
 
 1. ブラウザが OpenRouter の 12 個の公開エンドポイントへ並列取得（3 系列プール、空レスポンス & ネットワークリトライ付き）。
 2. レスポンスを正規化（`{data:{data:[…]}}` の剥がし）。日付付きモデル slug はベース slug に潰して、ベンチマーク・コスト・名称を結合。
 3. ECharts が 7 チャート + 2 カードグリッド + 1 テーブルを描画。ベンダーのブランドカラーは全チャートで一貫適用。
-4. 日次 CI ジョブが `costPerRequest` スナップショットを `data/snapshots/` にコミット——価格下落ボードは直近 2 件を差分引きし、バックエンドなしの静的サイトに履歴を与える。
+4. 日次 CI ジョブが公式価格（と `costPerRequest`）を `data/snapshots/` にコミットし、`data/price-changes.json` を生成——価格下落ボードは直近 30 日の公式価格の変更を表示し、バックエンドなしの静的サイトに履歴を与える。
 5. `app.py` がページを全幅の Streamlit コンポーネントとして埋め込み、ページ自身が iframe を実コンテンツ高さまで伸ばす。
 
 📖 使い方
@@ -94,8 +94,9 @@ ai-model-rankings/
 ├── js/app.js               # データ層 + チャート + カード（window.MB を公開）
 ├── js/tools.js             # ツールボックス：比較 / 無料 / 対決 / 価格下落 / 計算機
 ├── js/card.js              # モデルポップアップ + 拓印シェアカード
-├── scripts/snapshot.py     # 日次 costPerRequest スナップショット（CI スケジュール）
-├── data/snapshots/         # git をデータベースに：価格ボードの日次コスト履歴
+├── scripts/snapshot.py     # 日次の公式価格・コストのスナップショット（CI スケジュール）
+├── data/snapshots/         # git をデータベースに：日次の公式価格・コスト履歴
+├── data/price-changes.json # スナップショットから抽出した価格変更（価格ボード用）
 ├── vendor/echarts.min.js   # 同梱 ECharts 5.6.0（CDN 不要、完全オフライン）
 ├── logo.svg                # README ヘッダーロゴ
 ├── avatar.png              # 640×640 リポジリアバター（Settings で手動アップロード）

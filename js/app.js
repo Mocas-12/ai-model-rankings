@@ -405,6 +405,15 @@ function renderKings() {
 }
 
 /* ---------- 维度之最：每个维度只列最强的那个模型 ---------- */
+/* 性价比 = 智能分 ÷ 单请求成本。只在智能分不低于中位数的模型里评，否则极便宜的弱模型必然夺魁 */
+function bestValue(list) {
+  const pts = (list || []).map(m => ({ ...m, cost: nameIdx.cost[baseSlug(m.permaslug)] })).filter(m => m.cost > 0);
+  if (!pts.length) return null;
+  const scores = pts.map(m => m.score).sort((a, b) => a-b);
+  const mid = scores.length >> 1;
+  const median = scores.length % 2 ? scores[mid] : (scores[mid-1]+scores[mid])/2;
+  return pts.filter(m => m.score >= median).map(m => ({ ...m, ratio: m.score/m.cost })).sort((a, b) => b.ratio-a.ratio)[0];
+}
 function renderDimTable() {
   if (!D.usage.length || !D.bench) return;
   const b = D.bench || {}; const aa = b.aaData || {}; const da = b.daData || {};
@@ -423,10 +432,8 @@ function renderDimTable() {
     const m = top1(da[k]);
     if (m) rows.push([label, m.permaslug, 'ELO '+Math.round(m.score)+' · 胜率 '+(m.win_rate != null ? m.win_rate.toFixed(0)+'%' : '--'), 'Design Arena']);
   });
-  const best = [...(aa.intelligence || [])].sort((a, b2) => b2.score-a.score).slice(0, 30)
-    .map(m => ({ ...m, cost: nameIdx.cost[baseSlug(m.permaslug)] }))
-    .filter(m => m.cost != null).sort((a, b2) => a.cost-b2.cost)[0];
-  if (best) rows.push(['性价比', best.permaslug, fmtUsd(best.cost)+' / 次 · 智能 '+best.score.toFixed(1), '成本 × 智能']);
+  const best = bestValue(aa.intelligence);
+  if (best) rows.push(['性价比', best.permaslug, `每美元 ${Math.round(best.ratio)} 分 · ${fmtUsd(best.cost)} / 次 · 智能 ${best.score.toFixed(1)}`, '智能分 ÷ 成本']);
   const cl = (D.disc && D.disc.climbing || []).filter(x => x.weeklyTokens > 1e11).sort((a, b2) => b2.changePercent-a.changePercent)[0];
   if (cl) rows.push(['周涨幅', cl.variantPermaslug, growTxt(cl.changePercent, cl.weeklyTokens, cl.prevWeeklyTokens)+' · 周 '+fmtTok(cl.weeklyTokens), 'OpenRouter']);
   $('#dimtable').innerHTML = `<table class="dim-t"><thead><tr><th>维度</th><th>最强模型</th><th>数值</th><th class="th-src">数据源</th></tr></thead><tbody>` +
@@ -800,19 +807,8 @@ fetchAll(false).then(() => lazyCatalog());
 /* PWA：仅独立打开的安全上下文页面注册（localhost 视为安全；Streamlit iframe 内不注册） */
 const SECURE_CTX = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 if (window.parent === window && 'serviceWorker' in navigator && SECURE_CTX) {
-  navigator.serviceWorker.register('./sw.js').then(reg => {
-    // 新 SW 激活即自动刷新一次，让用户无需手动刷两遍才能看到新版
-    reg.addEventListener('updatefound', () => {
-      const nw = reg.installing;
-      if (!nw) return;
-      nw.addEventListener('statechange', () => {
-        if (nw.state === 'activated' && !sessionStorage.getItem('mubang-sw-reloaded')) {
-          sessionStorage.setItem('mubang-sw-reloaded', '1');
-          location.reload();
-        }
-      });
-    });
-  }).catch(() => {});
+  // 核心资源走 network-first，首访即最新代码，无需在新 SW 激活后重载页面
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 /* 安装指引：Android/桌面走 beforeinstallprompt 原生弹窗；iOS 手动弹卡片教操作。
  * 已安装（standalone）或 Streamlit iframe 内不显示；「7 天不再提示」记 localStorage。 */

@@ -29,6 +29,12 @@ def build_html():
          "<script>" + (ROOT / "js" / "card.js").read_text(encoding="utf-8") + "</script>"),
         (r'<script src="vendor/echarts\.min\.js"[^>]*></script>', ECHARTS_CDN),
     ]
+    # 标价变动随页面内联（内嵌版 fetch 不到静态文件）；转义 < 防止提前闭合 script
+    prices = ROOT / "data" / "price-changes.json"
+    if prices.exists():
+        pattern, app_js = rewrites[1]
+        data = prices.read_text(encoding="utf-8").replace("<", "\\u003c")
+        rewrites[1] = (pattern, f"<script>window.__PRICE_CHANGES = {data};</script>" + app_js)
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     for pattern, repl in rewrites:
         html, n = re.subn(pattern, lambda _m: repl, html)
