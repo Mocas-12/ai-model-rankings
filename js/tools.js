@@ -42,7 +42,7 @@ const VS_ROWS = [
   ['单请求成本', f => f.cost != null ? fmtUsd(f.cost) : '--', f => f.cost == null ? null : -f.cost],
   ['综合智能 /100', f => f.aa.intelligence != null ? f.aa.intelligence.toFixed(1) : '--', f => f.aa.intelligence],
   ['编程分 /100', f => f.aa.coding != null ? f.aa.coding.toFixed(1) : '--', f => f.aa.coding],
-  ['智能体分 /100', f => f.aa.agentic != null ? f.aa.agentic.toFixed(1) : '--', f => f.aa.agentic],
+  ['编程智能体 /100', f => f.aa.agentic != null ? f.aa.agentic.toFixed(1) : '--', f => f.aa.agentic],
   ['网页开发 ELO', f => f.da['models-website'] ? String(Math.round(f.da['models-website'].elo)) : '--', f => f.da['models-website'] && f.da['models-website'].elo],
   ['数据可视化 ELO', f => f.da['models-dataviz'] ? String(Math.round(f.da['models-dataviz'].elo)) : '--', f => f.da['models-dataviz'] && f.da['models-dataviz'].elo],
   ['游戏开发 ELO', f => f.da['models-gamedev'] ? String(Math.round(f.da['models-gamedev'].elo)) : '--', f => f.da['models-gamedev'] && f.da['models-gamedev'].elo],

@@ -21,7 +21,7 @@ test("@live OpenRouter 线上接口 shape 冒烟", async ({ page }) => {
       errs: window.__errs || [],
       // 主干三接口：字段与结构严格验证
       usage: arr(D.usage) && "total_prompt_tokens" in D.usage[0] && "model_permaslug" in D.usage[0],
-      bench: !!(D.bench?.aaData?.intelligence?.length && D.bench?.costPerRequest &&
+      bench: !!(['intelligence', 'coding', 'agentic'].every(k => arr(D.bench?.aaData?.[k])) && D.bench?.costPerRequest &&
         Object.keys(D.bench.costPerRequest).length),
       cats: ["prog", "nl", "ctx", "images", "tools", "video"].map(k =>
         arr(D.cats[k]) && !!D.cats[k][D.cats[k].length - 1].ys),

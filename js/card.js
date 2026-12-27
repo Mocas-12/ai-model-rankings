@@ -48,7 +48,7 @@ function openCard(slug, anchorEl) {
     '<div class="m-grid">' +
     stat('综合智能', f.aa.intelligence != null ? f.aa.intelligence.toFixed(1) : '--') +
     stat('编程分', f.aa.coding != null ? f.aa.coding.toFixed(1) : '--') +
-    stat('智能体', f.aa.agentic != null ? f.aa.agentic.toFixed(1) : '--') +
+    stat('编程智能体', f.aa.agentic != null ? f.aa.agentic.toFixed(1) : '--') +
     stat('单请求成本', f.cost != null ? fmtUsd(f.cost) : '--') +
     stat('24h Token', f.tok24h ? fmtTok(f.tok24h) : '--') +
     stat('24h 请求', f.req24h ? fmtReq(f.req24h) : '--') +

@@ -1,7 +1,7 @@
 /* LLMRANKS · AI 大模型实时战力榜
  * 数据源：OpenRouter 公开前端接口（CORS 全开，纯静态可跑）
  *  - rankings/models?view=day   24h 逐模型用量
- *  - rankings/benchmarks        AA 智能/编程/智能体分 + Design Arena 各项 ELO + 成本
+ *  - rankings/benchmarks        AA 智能/编程/编程智能体分 + Design Arena 各项 ELO + 成本
  *  - rankings/model-rankings-chart  30 天头部模型趋势
  *  - rankings/discovery         周涨幅/爆发/厂商份额
  *  - rankings/task-spend        30 天任务花费占比
@@ -224,7 +224,7 @@ async function fetchAll(force) {
     const results = await pool(keys.map(k => ENDPOINTS[k]), u => getJSON(u, 3, emptyPayload));
     loadbar(0.7);
     keys.forEach((k, i) => {
-      if (results[i].status === 'fulfilled') D[k] = unwrap(results[i].value);
+      if (results[i].status === 'fulfilled') { const v = unwrap(results[i].value); D[k] = k === 'bench' ? normalizeBench(v) : v; }
       else window.__errs = (window.__errs || []).concat('fetch '+k+': '+results[i].reason);
     });
     D.cats = { prog:D.prog, nl:D.nl, ctx:D.ctx, images:D.images, tools:D.tools, video:D.video };
@@ -237,6 +237,30 @@ async function fetchAll(force) {
   } finally {
     loading = false; $('#btn-refresh').classList.remove('spin');
   }
+}
+
+/* 源站 2026-11 改版：旧的 aaData.intelligence/coding/agentic 三榜已下线，换成
+ *   indexes.intelligence_index（智能指数）/ codingSignal（FrontierCode，小数制）/ indexes.coding_agent_index。
+ * 这里统一还原成 aaData.{intelligence,coding,agentic}（百分制、降序），下游只认这一种结构。
+ * 同一模型会按推理档位、智能体工具出现多行，只留最高分，否则后面的低分行会覆盖高分。 */
+function normalizeBench(b) {
+  const aa = (b && b.aaData) || {};
+  const idx = aa.indexes || {};
+  const signal = aa.codingSignal || {};
+  const best = (list, scale = 1) => {
+    const byBase = {};
+    (list || []).forEach(m => {
+      if (!m.permaslug || m.score == null) return;
+      const base = baseSlug(m.permaslug), score = m.score*scale;
+      if (!byBase[base] || score > byBase[base].score) byBase[base] = { ...m, score };
+    });
+    return Object.values(byBase).sort((x, y) => y.score-x.score);
+  };
+  return { ...b, aaData: {
+    intelligence: best(idx.intelligence_index),
+    coding: best(signal.models, signal.scale === 'fraction' ? 100 : 1),
+    agentic: best(idx.coding_agent_index),
+  } };
 }
 
 /* bench 归一化：aa 榜 / DA 榜 / 成本 全部按 baseSlug 建索引 */
@@ -370,7 +394,7 @@ function kingCard(cat, src, model, scoreLine, slug, opts) {
 function renderKings() {
   const aa = (D.bench || {}).aaData || {};
   const el = $('#kings'); let html = '';
-  const aaMeta = { intelligence:['综合智能', 'AA 智能指数'], coding:['编程', 'AA 编程分'], agentic:['智能体任务', 'AA 智能体分'] };
+  const aaMeta = { intelligence:['综合智能', 'AA 智能指数'], coding:['编程', 'AA FrontierCode'], agentic:['编程智能体', 'AA 编程智能体指数'] };
   ['intelligence','coding','agentic'].forEach(k => {
     const list = [...(aa[k] || [])].sort((a, b2) => b2.score-a.score);
     if (!list.length) return;
@@ -391,7 +415,7 @@ function renderDimTable() {
   const rows = [];
   const uTop = Object.keys(usageBase).sort((a, b2) => usageBase[b2]-usageBase[a])[0];
   if (uTop) rows.push(['24h 用量', uTop, fmtTok(usageBase[uTop]), '真实 Token']);
-  [['intelligence','综合智能'], ['coding','编程'], ['agentic','智能体任务']].forEach(([k, label]) => {
+  [['intelligence','综合智能'], ['coding','编程'], ['agentic','编程智能体']].forEach(([k, label]) => {
     const m = top1(aa[k]);
     if (m) rows.push([label, m.permaslug || m.uid, m.score.toFixed(1)+' / 100', 'Artificial Analysis']);
   });
